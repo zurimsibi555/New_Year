@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import musicUrl from '../assets/music2.mp3';
+import musicUrl from '../assets/music.mp3';
 
 const TARGET_VOLUME = 0.65;
 const START_VOLUME = 0.15;
