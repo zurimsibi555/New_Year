@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import heroImageUrl from '../assets/heart-tree-scene.webp';
-import ambientBgUrl from '../assets/heart-tree-bg.webp';
 import {
   createInitialPetals,
   updateAndDrawOverlayPetals,
@@ -261,7 +260,7 @@ export default function HeartTreeScene({ className = '' }) {
       const rect = container.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width || window.innerWidth || 1280));
       const h = Math.max(1, Math.round(rect.height || window.innerHeight || 720));
-      const maxDpr = w < 768 ? 1.25 : 2;
+      const maxDpr = 2;
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const pw = Math.round(w * dpr);
       const ph = Math.round(h * dpr);
@@ -439,13 +438,8 @@ export default function HeartTreeScene({ className = '' }) {
       role="img"
       aria-label="A sunlit ancient tree on the right with sweeping branches full of crimson heart-shaped leaves swaying gently in the wind above green meadow grass and a wooden park bench"
     >
-      {/* Pre-blurred 0.6 KB ambient backdrop for seamless full-screen mobile portrait framing */}
-      <img
-        src={ambientBgUrl}
-        alt=""
-        className="heart-tree-ambient-bg"
-        aria-hidden="true"
-      />
+      {/* Crisp vector CSS sunlit sky / meadow backdrop — zero blur, zero extra download */}
+      <div className="heart-tree-portrait-bg" aria-hidden="true" />
 
       {/* Full crisp hero photo: complete uncropped tree + bench on mobile portrait, cover-fit fallback on desktop */}
       <div className="heart-tree-hero-frame">

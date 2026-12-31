@@ -51,17 +51,24 @@ body,
   touch-action: pan-y;
 }
 
-.heart-tree-ambient-bg {
+.heart-tree-portrait-bg {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 50%;
-  pointer-events: none;
   z-index: 0;
+  pointer-events: none;
   opacity: 0;
-  transform: scale(1.06);
+  background:
+    radial-gradient(ellipse 90% 42% at 14% 18%, rgba(255, 224, 200, 0.55) 0%, transparent 65%),
+    radial-gradient(ellipse 85% 40% at 86% 12%, rgba(126, 26, 40, 0.62) 0%, transparent 70%),
+    linear-gradient(
+      180deg,
+      #8b4f4a 0%,
+      #b5867d 20%,
+      #c9aaa3 34%,
+      #595b2a 56%,
+      #45471f 74%,
+      #2a2f13 100%
+    );
 }
 
 .heart-tree-hero-frame {
@@ -90,6 +97,8 @@ body,
   object-fit: cover;
   object-position: 50% 50%;
   pointer-events: none;
+  image-rendering: auto;
+  transform: translateZ(0);
 }
 
 .heart-tree-vignette {
@@ -113,36 +122,32 @@ body,
   z-index: 3;
 }
 
-/* Portrait phones/tablets: show the FULL uncropped Heart Tree + Bench seamlessly */
+/* Portrait phones/tablets: razor-sharp FULL Heart Tree + Bench over crisp vector sky/meadow */
 @media (max-aspect-ratio: 9/10) {
-  .heart-tree-ambient-bg {
+  .heart-tree-portrait-bg {
     opacity: 1;
   }
 
   .heart-tree-hero-frame {
     inset: auto;
-    left: 0;
-    right: 0;
-    top: 46%;
-    width: 100%;
+    left: -5%;
+    right: -5%;
+    top: 47%;
+    width: 110%;
     aspect-ratio: 16 / 9;
     transform: translateY(-50%);
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0%,
-      rgba(0, 0, 0, 0.72) 7%,
-      #000 14%,
-      #000 87%,
-      rgba(0, 0, 0, 0.65) 95%,
+      #000 4%,
+      #000 96%,
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0%,
-      rgba(0, 0, 0, 0.72) 7%,
-      #000 14%,
-      #000 87%,
-      rgba(0, 0, 0, 0.65) 95%,
+      #000 4%,
+      #000 96%,
       transparent 100%
     );
   }
@@ -155,10 +160,10 @@ body,
   .heart-tree-vignette {
     background: linear-gradient(
       to bottom,
-      rgba(128, 72, 66, 0.18) 0%,
-      transparent 22%,
-      transparent 68%,
-      rgba(34, 38, 16, 0.42) 100%
+      rgba(92, 34, 38, 0.18) 0%,
+      transparent 20%,
+      transparent 72%,
+      rgba(22, 26, 10, 0.44) 100%
     );
   }
 }
