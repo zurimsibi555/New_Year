@@ -250,7 +250,7 @@ export default function FlowerBlastOverlay({ burstKey, active }) {
     const resize = () => {
       w = Math.max(1, window.innerWidth || 1280);
       h = Math.max(1, window.innerHeight || 720);
-      dpr = Math.min(window.devicePixelRatio || 1, w < 640 ? 1.5 : 2);
+      dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 2);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };

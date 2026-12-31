@@ -47,8 +47,28 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #eedfd1;
+  background: linear-gradient(180deg, #b88b82 0%, #7d5248 26%, #4e5627 72%, #2c3114 100%);
   touch-action: pan-y;
+}
+
+.heart-tree-ambient-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: scale(1.06);
+}
+
+.heart-tree-hero-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 
 .heart-tree-canvas {
@@ -70,15 +90,77 @@ body,
   object-fit: cover;
   object-position: 50% 50%;
   pointer-events: none;
-  z-index: 0;
+}
+
+.heart-tree-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(28, 22, 12, 0.34) 0%,
+    rgba(28, 22, 12, 0.12) 18%,
+    transparent 38%
+  );
 }
 
 .heart-tree-canvas--bg {
-  z-index: 1;
+  z-index: 2;
 }
 
 .heart-tree-canvas--fx {
-  z-index: 2;
+  z-index: 3;
+}
+
+/* Portrait phones/tablets: show the FULL uncropped Heart Tree + Bench seamlessly */
+@media (max-aspect-ratio: 9/10) {
+  .heart-tree-ambient-bg {
+    opacity: 1;
+  }
+
+  .heart-tree-hero-frame {
+    inset: auto;
+    left: 0;
+    right: 0;
+    top: 46%;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    transform: translateY(-50%);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(0, 0, 0, 0.72) 7%,
+      #000 14%,
+      #000 87%,
+      rgba(0, 0, 0, 0.65) 95%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(0, 0, 0, 0.72) 7%,
+      #000 14%,
+      #000 87%,
+      rgba(0, 0, 0, 0.65) 95%,
+      transparent 100%
+    );
+  }
+
+  .heart-tree-fallback-img {
+    object-fit: cover;
+    object-position: 50% 50%;
+  }
+
+  .heart-tree-vignette {
+    background: linear-gradient(
+      to bottom,
+      rgba(128, 72, 66, 0.18) 0%,
+      transparent 22%,
+      transparent 68%,
+      rgba(34, 38, 16, 0.42) 100%
+    );
+  }
 }
 
 /* Floating ambient music control */
@@ -501,12 +583,6 @@ body,
   font-weight: 600;
 }
 
-@media (max-aspect-ratio: 3/5) {
-  .heart-tree-fallback-img {
-    object-position: 39% 50%;
-  }
-}
-
 @media (max-width: 640px) {
   .welcome-footer {
     bottom: max(22px, env(safe-area-inset-bottom, 22px));
@@ -517,6 +593,20 @@ body,
     width: min(100%, 280px);
     min-height: 52px;
     padding: 13px 28px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .music-toggle-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(44, 24, 24, 0.56);
+  }
+
+  .renewal-backdrop {
+    background: rgba(28, 14, 18, 0.52);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .renewal-modal {

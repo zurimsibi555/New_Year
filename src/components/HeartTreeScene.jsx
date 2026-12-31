@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import heroImageUrl from '../assets/heart-tree-scene.jpg';
+import heroImageUrl from '../assets/heart-tree-scene.webp';
+import ambientBgUrl from '../assets/heart-tree-bg.webp';
 import {
   createInitialPetals,
   updateAndDrawOverlayPetals,
@@ -18,11 +19,9 @@ const VERTEX_SHADER_SRC = `
 `;
 
 /**
- * Photorealistic wind-sway shader:
- * - Cover-fits the 16:9 hero photo with slight overscan so edges never expose during sway/parallax
- * - Uses smooth branch-anchor & bench/trunk exclusion masks so the bench and heavy trunk stay 100% solid
- * - Detects crimson heart foliage hues in the canopy so leaves flutter organically without warping the sky
- * - Gently ripples sunlit meadow grass outside the bench & trunk base
+ * Leaves-only gentle wind-sway shader (desktop / landscape):
+ * - Keeps trunk, bark, sky, hills, grass & garden bench 100% locked
+ * - Only sways crimson heart foliage in the upper canopy
  */
 const FRAGMENT_SHADER_SRC = `
   precision mediump float;
@@ -34,7 +33,6 @@ const FRAGMENT_SHADER_SRC = `
 
   varying vec2 v_uv;
 
-  // Smooth oval mask returning 1 inside, 0 outside
   float softEllipse(vec2 p, vec2 center, vec2 radius, float feather) {
     vec2 d = (p - center) / radius;
     float dist = length(d);
@@ -42,7 +40,6 @@ const FRAGMENT_SHADER_SRC = `
   }
 
   void main() {
-    // Cover-fit with safe focal clamp so no aspect ratio ever stretches an edge
     float viewAspect = u_resolution.x / max(1.0, u_resolution.y);
     float imgAspect = u_imgSize.x / max(1.0, u_imgSize.y);
 
@@ -53,38 +50,29 @@ const FRAGMENT_SHADER_SRC = `
       scale.x = viewAspect / imgAspect;
     }
 
-    // Minimal overscan only enough for gentle leaf breeze
     float overscan = 0.985;
     vec2 halfSpan = 0.5 * scale * overscan;
-    // Frame bench + sunlit horizon + lush canopy on narrow portrait phones
-    float focalX = viewAspect < 0.62 ? 0.39 : 0.50;
-    vec2 desiredFocal = vec2(focalX, 0.50);
     vec2 minFocal = halfSpan + vec2(0.006);
     vec2 maxFocal = vec2(1.0) - halfSpan - vec2(0.006);
-    vec2 focal = clamp(desiredFocal, minFocal, maxFocal);
+    vec2 focal = clamp(vec2(0.50, 0.50), minFocal, maxFocal);
     vec2 uv = (v_uv - 0.5) * scale * overscan + focal;
 
     vec2 baseUv = clamp(uv, 0.002, 0.998);
     vec3 baseCol = texture2D(u_tex, baseUv).rgb;
 
-    // --- Strictly protect heavy trunk, bark, sky, hills, grass & garden bench ---
+    // Strictly lock trunk, bark, sky, grass & garden bench
     float trunkMask = softEllipse(uv, vec2(0.76, 0.62), vec2(0.115, 0.27), 0.30);
     float benchMask = softEllipse(uv, vec2(0.34, 0.74), vec2(0.20, 0.18), 0.25);
     float solidGuard = 1.0 - clamp(max(trunkMask, benchMask), 0.0, 1.0);
 
-    // Pure crimson heart-leaf canopy mask:
-    //  - Requires strong red chroma dominance so brown bark, warm sky & wood stay 100% locked
-    //  - Restricted vertically to the upper canopy so fallen red petals on the bench never wobble
     float redness = baseCol.r - max(baseCol.g, baseCol.b);
     float isRedLeaf = smoothstep(0.11, 0.26, redness);
     float inCanopyY = 1.0 - smoothstep(0.45, 0.58, uv.y);
     float leafMask = isRedLeaf * inCanopyY * solidGuard;
 
-    // Also taper slightly near the central trunk fork so leaves sway most toward outer tips
     float outerWeight = smoothstep(0.06, 0.38, length((uv - vec2(0.76, 0.36)) * vec2(1.0, 1.2)));
     float swayWeight = leafMask * (0.35 + 0.65 * outerWeight);
 
-    // Natural gentle air breeze passing horizontally through the leaves (no water wobble!)
     float t = u_time;
     float breeze = sin(t * 0.85 - uv.x * 2.6) * 0.65
                  + sin(t * 1.65 - uv.x * 4.8 + uv.y * 2.2) * 0.35;
@@ -95,19 +83,16 @@ const FRAGMENT_SHADER_SRC = `
       swayWeight * (sin(t * 1.1 - uv.x * 3.2) * 0.00055)
     );
 
-    // Sample displaced pixel ONLY if it's also a leaf/canopy color so sky never smears inward
     vec2 shiftedUv = clamp(uv + offset, 0.002, 0.998);
     vec3 shiftedCol = texture2D(u_tex, shiftedUv).rgb;
     float shiftedRed = shiftedCol.r - max(shiftedCol.g, shiftedCol.b);
     float blendSafe = smoothstep(0.06, 0.18, shiftedRed) * swayWeight;
     vec3 col = mix(baseCol, shiftedCol, blendSafe);
 
-    // Very subtle warm sunlit shimmer on the backlit upper-left heart leaves
     float sunGlow = softEllipse(uv, vec2(0.14, 0.22), vec2(0.30, 0.25), 0.55);
     float breathe = 0.5 + 0.5 * sin(t * 0.75);
     col += vec3(0.032, 0.018, 0.008) * sunGlow * breathe * leafMask;
 
-    // Subtle bottom-center grounding vignette so the "Get Started" CTA pops naturally
     float bottomShade = smoothstep(0.68, 1.0, v_uv.y);
     float centerBand = 1.0 - smoothstep(0.12, 0.62, abs(v_uv.x - 0.5));
     col *= 1.0 - bottomShade * (0.14 + centerBand * 0.08);
@@ -128,17 +113,36 @@ function compileShader(gl, type, source) {
   return shader;
 }
 
+function shouldUsePortraitLayout() {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth / Math.max(1, window.innerHeight) < 0.9;
+}
+
 /**
- * Full-viewport hybrid renderer:
- * 1) WebGL wind-sway canvas animating the photorealistic Heart Tree & meadow grass
- * 2) Lightweight 2D canvas overlay drawing drifting 3D-tumbling red heart petals & sunlit bokeh
- * Falls back cleanly to a responsive <img> if WebGL is unavailable.
+ * Adaptive high-performance renderer:
+ * - Portrait mobile: shows the COMPLETE uncropped Heart Tree + Bench inside a
+ *   feathered frame over a tiny 0.6 KB pre-blurred ambient backdrop (zero black bars,
+ *   zero WebGL GPU overhead, silky-smooth 60fps floating heart petals!).
+ * - Desktop / landscape: full-bleed cover-fit WebGL leaves-only wind-sway shader
+ *   with atmospheric sun rays, bokeh motes & tumbling heart petals.
  */
 export default function HeartTreeScene({ className = '' }) {
   const containerRef = useRef(null);
   const glCanvasRef = useRef(null);
   const fxCanvasRef = useRef(null);
+  const [isPortrait, setIsPortrait] = useState(shouldUsePortraitLayout);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  // Track portrait vs landscape cleanly on resize / phone rotation
+  useEffect(() => {
+    const updateOrientation = () => {
+      setIsPortrait(shouldUsePortraitLayout());
+    };
+    window.addEventListener('resize', updateOrientation, { passive: true });
+    return () => window.removeEventListener('resize', updateOrientation);
+  }, []);
+
+  const useWebGL = !isPortrait && !webglFailed;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -169,10 +173,10 @@ export default function HeartTreeScene({ className = '' }) {
     };
 
     const initWebGL = () => {
-      if (!glCanvas) return false;
+      if (!useWebGL || !glCanvas) return false;
       try {
         gl =
-          glCanvas.getContext('webgl', { alpha: true, antialias: true, powerPreference: 'default' }) ||
+          glCanvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'default' }) ||
           glCanvas.getContext('experimental-webgl');
       } catch {
         return false;
@@ -236,8 +240,7 @@ export default function HeartTreeScene({ className = '' }) {
       return true;
     };
 
-    const hasWebGL = initWebGL();
-    if (!hasWebGL) {
+    if (useWebGL && !initWebGL()) {
       setWebglFailed(true);
     }
 
@@ -245,30 +248,26 @@ export default function HeartTreeScene({ className = '' }) {
     const pointer = {
       nx: 0.5,
       ny: 0.5,
-      targetPx: 0,
-      targetPy: 0,
-      px: 0,
-      py: 0,
       lastX: null,
       vx: 0,
       strength: 0,
     };
 
-    const isSmallScreen = (window.innerWidth || 1280) < 640;
-    const motes = createBokehMotes(isSmallScreen ? 16 : 26);
+    const isSmallScreen = (window.innerWidth || 1280) < 768;
+    const motes = createBokehMotes(isSmallScreen ? 12 : 24);
     let petals = [];
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width || window.innerWidth || 1280));
       const h = Math.max(1, Math.round(rect.height || window.innerHeight || 720));
-      const maxDpr = w < 640 ? 1.5 : 2;
+      const maxDpr = w < 768 ? 1.25 : 2;
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const pw = Math.round(w * dpr);
       const ph = Math.round(h * dpr);
 
       if (view.w === w && view.h === h && view.dpr === dpr && fxCanvas.width === pw && fxCanvas.height === ph) {
-        if (!glCanvas || (glCanvas.width === pw && glCanvas.height === ph)) {
+        if (!gl || !glCanvas || (glCanvas.width === pw && glCanvas.height === ph)) {
           return;
         }
       }
@@ -287,7 +286,7 @@ export default function HeartTreeScene({ className = '' }) {
       }
 
       if (petals.length === 0) {
-        petals = createInitialPetals(w, h, w < 640 ? 10 : 20);
+        petals = createInitialPetals(w, h, w < 768 ? 9 : 20);
       }
     };
 
@@ -297,19 +296,15 @@ export default function HeartTreeScene({ className = '' }) {
       const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
 
       if (pointer.lastX !== null) {
-        pointer.vx = Math.max(-2.2, Math.min(2.2, (nx - pointer.lastX) * 32));
+        pointer.vx = Math.max(-2.0, Math.min(2.0, (nx - pointer.lastX) * 28));
       }
       pointer.lastX = nx;
       pointer.nx = nx;
       pointer.ny = ny;
-      pointer.targetPx = (nx - 0.5) * 2;
-      pointer.targetPy = (ny - 0.5) * 2;
       pointer.strength = 1;
     };
 
     const handlePointerLeave = () => {
-      pointer.targetPx = 0;
-      pointer.targetPy = 0;
       pointer.lastX = null;
     };
 
@@ -317,6 +312,7 @@ export default function HeartTreeScene({ className = '' }) {
     let lastTime = performance.now();
     let elapsed = 0;
     let isHidden = typeof document !== 'undefined' && document.hidden;
+    let disposed = false;
     let renderFrame = null;
 
     const handleVisibilityChange = () => {
@@ -329,26 +325,27 @@ export default function HeartTreeScene({ className = '' }) {
       }
     };
 
-    let disposed = false;
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      if (disposed) return;
-      imgWidth = img.naturalWidth || 1344;
-      imgHeight = img.naturalHeight || 756;
-      if (gl && texture) {
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        imageReady = true;
-        if (prefersReducedMotion && renderFrame) {
-          renderFrame(performance.now());
+    if (useWebGL) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (disposed) return;
+        imgWidth = img.naturalWidth || 1344;
+        imgHeight = img.naturalHeight || 756;
+        if (gl && texture) {
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          imageReady = true;
+          if (prefersReducedMotion && renderFrame) {
+            renderFrame(performance.now());
+          }
         }
-      }
-    };
-    img.onerror = () => {
-      if (!disposed) setWebglFailed(true);
-    };
-    img.src = heroImageUrl;
+      };
+      img.onerror = () => {
+        if (!disposed) setWebglFailed(true);
+      };
+      img.src = heroImageUrl;
+    }
 
     resize();
     const resizeObserver =
@@ -356,7 +353,7 @@ export default function HeartTreeScene({ className = '' }) {
     if (resizeObserver) {
       resizeObserver.observe(container);
     }
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', handleVisibilityChange);
     container.addEventListener('pointermove', handlePointerMove, { passive: true });
     container.addEventListener('pointerleave', handlePointerLeave);
@@ -370,17 +367,12 @@ export default function HeartTreeScene({ className = '' }) {
         elapsed += dt;
       }
 
-      // Keep canvas backing buffers & viewport strictly synced to container size
       resize();
 
-      // Smooth damped pointer parallax & breeze ripple decay
-      const smooth = 1 - Math.exp(-dt * 4.5);
-      pointer.px += (pointer.targetPx - pointer.px) * smooth;
-      pointer.py += (pointer.targetPy - pointer.py) * smooth;
       pointer.strength = Math.max(0, pointer.strength - dt * 1.4);
       pointer.vx *= Math.pow(0.08, dt);
 
-      // 1) Render WebGL leaves-only breeze scene (no cursor warping/parallax)
+      // 1) WebGL leaves-only sway on desktop / landscape only
       if (gl && !gl.isContextLost() && program && uniforms && imageReady) {
         const dbW = gl.drawingBufferWidth || view.w;
         const dbH = gl.drawingBufferHeight || view.h;
@@ -395,7 +387,7 @@ export default function HeartTreeScene({ className = '' }) {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
-      // 2) Render atmospheric golden rays, bokeh motes & 3D-tumbling heart petals
+      // 2) Lightweight floating red heart petals & golden dust motes
       fxCtx.save();
       fxCtx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       fxCtx.clearRect(0, 0, view.w, view.h);
@@ -432,30 +424,45 @@ export default function HeartTreeScene({ className = '' }) {
       if (glCanvas) {
         glCanvas.removeEventListener('webglcontextlost', handleContextLost, false);
       }
-      // Dispose WebGL GPU resources cleanly to prevent memory leaks
       if (gl && !gl.isContextLost()) {
         if (texture) gl.deleteTexture(texture);
         if (buffer) gl.deleteBuffer(buffer);
         if (program) gl.deleteProgram(program);
       }
     };
-  }, []);
+  }, [useWebGL]);
 
   return (
     <div
       ref={containerRef}
-      className={`heart-tree-stage ${className}`}
+      className={`heart-tree-stage ${isPortrait ? 'heart-tree-stage--portrait' : ''} ${className}`}
       role="img"
       aria-label="A sunlit ancient tree on the right with sweeping branches full of crimson heart-shaped leaves swaying gently in the wind above green meadow grass and a wooden park bench"
     >
-      {/* Always-mounted instant base image so the scene never flashes black on load or GPU context loss */}
+      {/* Pre-blurred 0.6 KB ambient backdrop for seamless full-screen mobile portrait framing */}
       <img
-        src={heroImageUrl}
+        src={ambientBgUrl}
         alt=""
-        className="heart-tree-fallback-img"
+        className="heart-tree-ambient-bg"
         aria-hidden="true"
       />
-      {!webglFailed && (
+
+      {/* Full crisp hero photo: complete uncropped tree + bench on mobile portrait, cover-fit fallback on desktop */}
+      <div className="heart-tree-hero-frame">
+        <img
+          src={heroImageUrl}
+          alt=""
+          className="heart-tree-fallback-img"
+          fetchPriority="high"
+          decoding="async"
+          aria-hidden="true"
+        />
+      </div>
+
+      {/* Subtle bottom vignette so the Get Started button pops cleanly */}
+      <div className="heart-tree-vignette" aria-hidden="true" />
+
+      {useWebGL && (
         <canvas
           ref={glCanvasRef}
           className="heart-tree-canvas heart-tree-canvas--bg"

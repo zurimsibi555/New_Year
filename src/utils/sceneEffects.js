@@ -124,9 +124,9 @@ export function createInitialPetals(w, h, count = 18) {
 }
 
 export function updateAndDrawOverlayPetals(ctx, petals, w, h, dt, t, pointer) {
-  const isMobile = w < 640;
-  const targetCount = isMobile ? 14 : 28;
-  if (petals.length < targetCount && Math.random() < dt * (isMobile ? 2.6 : 3.8)) {
+  const isMobile = w < 768;
+  const targetCount = isMobile ? 10 : 24;
+  if (petals.length < targetCount && Math.random() < dt * (isMobile ? 2.2 : 3.5)) {
     const depth = Math.random();
     const isNear = depth > 0.74;
     const baseAlpha = isNear ? 0.66 + Math.random() * 0.22 : 0.8 + Math.random() * 0.18;
@@ -192,52 +192,65 @@ export function createBokehMotes(count = 28) {
 }
 
 export function drawAtmosphereOverlay(ctx, motes, w, h, t) {
-  // Subtle pulsing golden morning rays from upper-left through canopy
+  const isMobile = w < 768;
   ctx.save();
-  const rayOpacity = 0.055 + 0.02 * Math.sin(t * 0.45);
-  const rayGrad = ctx.createLinearGradient(w * 0.08, 0, w * 0.56, h * 0.92);
-  rayGrad.addColorStop(0, `rgba(255, 245, 214, ${rayOpacity * 1.4})`);
-  rayGrad.addColorStop(0.55, `rgba(255, 232, 198, ${rayOpacity * 0.6})`);
-  rayGrad.addColorStop(1, 'rgba(255, 232, 198, 0)');
-  ctx.fillStyle = rayGrad;
-  ctx.globalCompositeOperation = 'screen';
 
-  const beams = [
-    [0.02, 0.14, 0.34, 0.56],
-    [0.18, 0.29, 0.52, 0.72],
-  ];
-  for (const [a, b, c, d] of beams) {
-    const sway = Math.sin(t * 0.32 + a * 8) * 0.015;
-    ctx.beginPath();
-    ctx.moveTo(w * (a + sway), 0);
-    ctx.lineTo(w * (b + sway), 0);
-    ctx.lineTo(w * (d + sway * 1.5), h);
-    ctx.lineTo(w * (c + sway * 1.5), h);
-    ctx.closePath();
-    ctx.fill();
+  // Skip heavy full-screen screen-blend sunbeams on mobile GPUs for smooth 60fps
+  if (!isMobile) {
+    const rayOpacity = 0.055 + 0.02 * Math.sin(t * 0.45);
+    const rayGrad = ctx.createLinearGradient(w * 0.08, 0, w * 0.56, h * 0.92);
+    rayGrad.addColorStop(0, `rgba(255, 245, 214, ${rayOpacity * 1.4})`);
+    rayGrad.addColorStop(0.55, `rgba(255, 232, 198, ${rayOpacity * 0.6})`);
+    rayGrad.addColorStop(1, 'rgba(255, 232, 198, 0)');
+    ctx.fillStyle = rayGrad;
+    ctx.globalCompositeOperation = 'screen';
+
+    const beams = [
+      [0.02, 0.14, 0.34, 0.56],
+      [0.18, 0.29, 0.52, 0.72],
+    ];
+    for (const [a, b, c, d] of beams) {
+      const sway = Math.sin(t * 0.32 + a * 8) * 0.015;
+      ctx.beginPath();
+      ctx.moveTo(w * (a + sway), 0);
+      ctx.lineTo(w * (b + sway), 0);
+      ctx.lineTo(w * (d + sway * 1.5), h);
+      ctx.lineTo(w * (c + sway * 1.5), h);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 
-  // Soft sunlit floating bokeh dust motes
+  // Soft sunlit floating bokeh dust motes (fast simple circles on mobile)
   for (let i = 0; i < motes.length; i++) {
     const m = motes[i];
     const x = ((m.nx - t * m.speed + 10) % 1) * w + Math.sin(t * 0.5 + m.phase) * 14;
     const y = m.ny * h + Math.cos(t * 0.45 + m.phase) * 10;
-    const pulse = 0.2 + 0.35 * (0.5 + 0.5 * Math.sin(t * 1.2 + m.phase));
-    const rad = m.r * (1 + 0.25 * Math.sin(t * 0.8 + m.phase));
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, rad * 2.8);
-    if (m.warm) {
-      grad.addColorStop(0, `rgba(255, 250, 226, ${pulse})`);
-      grad.addColorStop(0.5, `rgba(255, 232, 185, ${pulse * 0.4})`);
-      grad.addColorStop(1, 'rgba(255, 232, 185, 0)');
+    const pulse = 0.2 + 0.32 * (0.5 + 0.5 * Math.sin(t * 1.2 + m.phase));
+    const rad = m.r * (1 + 0.22 * Math.sin(t * 0.8 + m.phase));
+    if (isMobile) {
+      ctx.fillStyle = m.warm
+        ? `rgba(255, 244, 210, ${pulse * 0.72})`
+        : `rgba(255, 224, 228, ${pulse * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(x, y, rad * 1.6, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      grad.addColorStop(0, `rgba(255, 236, 236, ${pulse * 0.9})`);
-      grad.addColorStop(0.5, `rgba(255, 198, 204, ${pulse * 0.3})`);
-      grad.addColorStop(1, 'rgba(255, 198, 204, 0)');
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, rad * 2.8);
+      if (m.warm) {
+        grad.addColorStop(0, `rgba(255, 250, 226, ${pulse})`);
+        grad.addColorStop(0.5, `rgba(255, 232, 185, ${pulse * 0.4})`);
+        grad.addColorStop(1, 'rgba(255, 232, 185, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(255, 236, 236, ${pulse * 0.9})`);
+        grad.addColorStop(0.5, `rgba(255, 198, 204, ${pulse * 0.3})`);
+        grad.addColorStop(1, 'rgba(255, 198, 204, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, rad * 2.8, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, rad * 2.8, 0, Math.PI * 2);
-    ctx.fill();
   }
   ctx.restore();
 }
